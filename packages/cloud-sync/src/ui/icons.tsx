@@ -51,6 +51,32 @@ export const BackIcon = createIcon(
   </svg>
 );
 
+export const UserIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <circle cx="8" cy="5.2" r="2.6" />
+    <path d="M2.8 13.4c.7-2.4 2.7-3.7 5.2-3.7s4.5 1.3 5.2 3.7" strokeLinecap="round" />
+  </svg>
+);
+
+export const SyncIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <path d="M13.2 7.2A5.2 5.2 0 0 0 4 4.2L3 5.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M3 2.4v2.8h2.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M2.8 8.8A5.2 5.2 0 0 0 12 11.8l1-1" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M13 13.6v-2.8h-2.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const CloudIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <path
+      d="M4.6 12.4h6.9a2.7 2.7 0 0 0 .5-5.35A4 4 0 0 0 4.4 6.2a3.1 3.1 0 0 0 .2 6.2Z"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const RestoreIcon = createIcon(
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
     <path d="M3.2 7.6a4.8 4.8 0 1 1 1.3 3.6" strokeLinecap="round" />

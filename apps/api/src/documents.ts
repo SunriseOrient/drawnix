@@ -411,7 +411,7 @@ export const DocumentsService = {
   async softDelete(ctx: DocumentsContext, ownerId: string, id: string): Promise<DocumentMeta> {
     const result = await ctx.db.query<DocumentRow>(
       `UPDATE documents
-       SET deleted_at = now(), updated_at = now()
+       SET deleted_at = now(), updated_at = now(), revision = revision + 1
        WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL
        RETURNING *`,
       [id, ownerId]
@@ -446,7 +446,7 @@ export const DocumentsService = {
     assertQuota(ctx.config, quota, 1, Number(existing.size));
     const result = await ctx.db.query<DocumentRow>(
       `UPDATE documents
-       SET deleted_at = NULL, updated_at = now()
+       SET deleted_at = NULL, updated_at = now(), revision = revision + 1
        WHERE id = $1 AND owner_id = $2
        RETURNING *`,
       [id, ownerId]

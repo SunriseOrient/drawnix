@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DrawnixToolState } from '@drawnix/drawnix';
+import { CloudApi } from '../api/client';
+import type { RemoteUser } from '../api/types';
 import type { AppComponent, AppPersistence, AppValue, BoardPreference } from '../ports';
 import {
   EMPTY_BOARD_VALUE,
@@ -10,11 +12,17 @@ import {
 import { createCloudStorage, createLegacyStorage } from '../local-db';
 import {
   CloudLanguage,
+  CloudTranslator,
   createCloudTranslator,
   detectCloudLanguage,
   normalizeCloudLanguage,
 } from '../i18n';
+import { SyncEngine, type SyncConflict, type SyncStatus } from '../sync/engine';
+import { AccountMenu } from './AccountMenu';
+import { AuthDialog } from './AuthDialog';
+import { ConflictDialog } from './ConflictDialog';
 import { FileListDialog } from './FileListDialog';
+import { SyncStatus as SyncStatusIndicator } from './SyncStatus';
 import { FilesIcon } from './icons';
 import './cloud-root.scss';
 
@@ -38,21 +46,50 @@ type InitResult = {
 const sortDocuments = (documents: LocalDocumentMeta[]) =>
   [...documents].sort((a, b) => b.updatedAt - a.updatedAt);
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
+const buildConflictName = (name: string, t: CloudTranslator): string => {
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
+    now.getHours()
+  )}:${pad(now.getMinutes())}`;
+  const suffix = t('files.conflictSuffix');
+  return name ? `${name} (${suffix} ${stamp})` : `${suffix} ${stamp}`;
+};
+
 export const CloudRoot = ({ App }: CloudRootProps) => {
   const store = useMemo(() => new LocalDocumentStore(createCloudStorage()), []);
+  const api = useMemo(() => new CloudApi(), []);
   const legacyStorageRef = useRef<KeyValueStorage | null>(null);
   const toolStateRef = useRef<Partial<DrawnixToolState> | null>(null);
   const preferenceRef = useRef<BoardPreference | null>(null);
   const initPromiseRef = useRef<Promise<InitResult> | null>(null);
+  const activeDocumentIdRef = useRef<string | null>(null);
+  const translatorRef = useRef<CloudTranslator | null>(null);
 
   const [ready, setReady] = useState(false);
   const [documents, setDocuments] = useState<LocalDocumentMeta[]>([]);
   const [trashedDocuments, setTrashedDocuments] = useState<LocalDocumentMeta[]>([]);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [language, setLanguage] = useState<CloudLanguage>(() => detectCloudLanguage());
   const [error, setError] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<RemoteUser | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('unauthenticated');
+  const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const t = useMemo(() => createCloudTranslator(language), [language]);
+  translatorRef.current = t;
+  activeDocumentIdRef.current = activeDocumentId;
+
+  const engine = useMemo(() => {
+    return new SyncEngine({
+      store,
+      api,
+      makeConflictName: (name) => buildConflictName(name, translatorRef.current!),
+    });
+  }, [api, store]);
 
   const getLegacyStorage = useCallback((): KeyValueStorage => {
     if (!legacyStorageRef.current) {
@@ -81,6 +118,22 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
       return doc;
     },
     [store]
+  );
+
+  const makeUntitledName = useCallback(
+    (existing: LocalDocumentMeta[]) => {
+      const base = t('files.untitled');
+      const names = new Set(existing.map((doc) => doc.name));
+      if (!names.has(base)) {
+        return base;
+      }
+      let index = 2;
+      while (names.has(`${base} ${index}`)) {
+        index += 1;
+      }
+      return `${base} ${index}`;
+    },
+    [t]
   );
 
   useEffect(() => {
@@ -168,6 +221,83 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     };
   }, [getLegacyStorage, store]);
 
+  const activateDocument = useCallback(
+    async (id: string) => {
+      await store.setActiveDocument(id);
+      await refreshDocuments();
+      setActiveDocumentId(id);
+    },
+    [refreshDocuments, store]
+  );
+
+  useEffect(() => {
+    engine.setHandlers({
+      onStatusChange: (status) => {
+        setSyncStatus(status);
+      },
+      onDocumentsChanged: () => {
+        void (async () => {
+          const active = await refreshDocuments();
+          const current = activeDocumentIdRef.current;
+          if (!current || !active.some((doc) => doc.id === current)) {
+            if (active.length > 0) {
+              await activateDocument(active[0].id);
+            } else {
+              const created = await createDefaultDocument(makeUntitledName([]));
+              await refreshDocuments();
+              setActiveDocumentId(created.id);
+            }
+          }
+        })();
+      },
+      onDocumentReload: (documentId) => {
+        if (documentId === activeDocumentIdRef.current) {
+          setReloadToken((value) => value + 1);
+        }
+      },
+      onConflict: (conflict) => {
+        setConflicts((current) => [...current, conflict]);
+      },
+    });
+  }, [activateDocument, createDefaultDocument, engine, makeUntitledName, refreshDocuments]);
+
+  useEffect(() => {
+    engine.start();
+    return () => engine.stop();
+  }, [engine]);
+
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    let mounted = true;
+    const unsubscribe = api.subscribe((snapshot) => {
+      setAuthUser(snapshot.user);
+      if (!snapshot.user) {
+        engine.setAuthenticated(false);
+      }
+    });
+    api
+      .initializeAuth()
+      .then((user) => {
+        if (!mounted) {
+          return;
+        }
+        setAuthUser(user);
+        engine.setAuthenticated(Boolean(user));
+      })
+      .catch(() => {
+        if (mounted) {
+          setAuthUser(null);
+          engine.setAuthenticated(false);
+        }
+      });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [api, engine, ready]);
+
   const persistence = useMemo<AppPersistence>(() => {
     return {
       load: async () => {
@@ -182,9 +312,16 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         if (!activeDocumentId) {
           return;
         }
-        void store.saveContent(activeDocumentId, value).catch((err) => {
-          console.error('Failed to save document', err);
-        });
+        void store
+          .saveContent(activeDocumentId, value)
+          .then((saved) => {
+            if (saved) {
+              engine.notifyLocalChange();
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to save document', err);
+          });
       },
       saveToolState: (toolState) => {
         toolStateRef.current = toolState;
@@ -196,32 +333,7 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         void getLegacyStorage().setItem(LEGACY_PREFERENCE_KEY, preference);
       },
     };
-  }, [activeDocumentId, getLegacyStorage, store]);
-
-  const makeUntitledName = useCallback(
-    (existing: LocalDocumentMeta[]) => {
-      const base = t('files.untitled');
-      const names = new Set(existing.map((doc) => doc.name));
-      if (!names.has(base)) {
-        return base;
-      }
-      let index = 2;
-      while (names.has(`${base} ${index}`)) {
-        index += 1;
-      }
-      return `${base} ${index}`;
-    },
-    [t]
-  );
-
-  const activateDocument = useCallback(
-    async (id: string) => {
-      await store.setActiveDocument(id);
-      await refreshDocuments();
-      setActiveDocumentId(id);
-    },
-    [refreshDocuments, store]
-  );
+  }, [activeDocumentId, engine, getLegacyStorage, store]);
 
   const openFilesDialog = useCallback(() => {
     setDialogOpen(true);
@@ -243,14 +355,16 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     });
     setDialogOpen(false);
     await activateDocument(doc.id);
-  }, [activateDocument, documents, makeUntitledName, store]);
+    engine.notifyLocalChange();
+  }, [activateDocument, documents, engine, makeUntitledName, store]);
 
   const handleRenameDocument = useCallback(
     async (id: string, name: string) => {
       await store.renameDocument(id, name);
       await refreshDocuments();
+      engine.notifyLocalChange();
     },
-    [refreshDocuments, store]
+    [engine, refreshDocuments, store]
   );
 
   const handleDuplicateDocument = useCallback(
@@ -261,8 +375,9 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
       }
       await store.duplicateDocument(id, `${source.name} ${t('files.copySuffix')}`);
       await refreshDocuments();
+      engine.notifyLocalChange();
     },
-    [documents, refreshDocuments, store, t]
+    [documents, engine, refreshDocuments, store, t]
   );
 
   const handleDeleteDocument = useCallback(
@@ -278,11 +393,13 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
           setActiveDocumentId(created.id);
         }
       }
+      engine.notifyLocalChange();
     },
     [
       activateDocument,
       activeDocumentId,
       createDefaultDocument,
+      engine,
       makeUntitledName,
       refreshDocuments,
       store,
@@ -293,16 +410,50 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     async (id: string) => {
       await store.restoreDocument(id);
       await refreshDocuments();
+      engine.notifyLocalChange();
     },
-    [refreshDocuments, store]
+    [engine, refreshDocuments, store]
   );
 
   const handleDeleteForever = useCallback(
     async (id: string) => {
+      const doc = await store.getDocument(id);
+      if (doc && doc.serverRevision > 0 && authUser) {
+        await api.deleteDocument(id).catch((err) => {
+          console.error('Failed to delete document on server', err);
+        });
+      }
       await store.removeDocument(id);
       await refreshDocuments();
     },
-    [refreshDocuments, store]
+    [api, authUser, refreshDocuments, store]
+  );
+
+  const handleLogin = useCallback(
+    async (username: string, password: string) => {
+      await api.login(username, password);
+      setLoginDialogOpen(false);
+      engine.setAuthenticated(true);
+      await engine.syncNow();
+    },
+    [api, engine]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await api.logout();
+    engine.setAuthenticated(false);
+  }, [api, engine]);
+
+  const handleResolveConflict = useCallback(
+    async (choice: 'cloud' | 'local' | 'both') => {
+      const current = conflicts[0];
+      if (!current) {
+        return;
+      }
+      setConflicts((items) => items.slice(1));
+      await engine.resolveConflict(choice, current);
+    },
+    [conflicts, engine]
   );
 
   if (error) {
@@ -319,7 +470,7 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
 
   return (
     <div className="cloud-root">
-      <App key={activeDocumentId} persistence={persistence} />
+      <App key={`${activeDocumentId}:${reloadToken}`} persistence={persistence} />
       <div className="cloud-toolbar">
         <button
           type="button"
@@ -332,6 +483,22 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
           <FilesIcon />
           <span>{t('files.title')}</span>
         </button>
+        <SyncStatusIndicator
+          status={syncStatus}
+          t={t}
+          onSyncNow={() => {
+            void engine.syncNow();
+          }}
+        />
+        <AccountMenu
+          user={authUser}
+          language={language}
+          t={t}
+          onLoginClick={() => setLoginDialogOpen(true)}
+          onLogout={handleLogout}
+          loadSessions={() => api.listSessions()}
+          revokeSession={(id) => api.revokeSession(id)}
+        />
       </div>
       <FileListDialog
         open={dialogOpen}
@@ -349,6 +516,13 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         onRestoreDocument={handleRestoreDocument}
         onDeleteForever={handleDeleteForever}
       />
+      <AuthDialog
+        open={loginDialogOpen}
+        t={t}
+        onClose={() => setLoginDialogOpen(false)}
+        onSubmit={handleLogin}
+      />
+      <ConflictDialog conflict={conflicts[0] ?? null} t={t} onResolve={handleResolveConflict} />
     </div>
   );
 };

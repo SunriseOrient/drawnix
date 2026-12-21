@@ -4,3 +4,6 @@ export * from './store';
 export * from './local-db';
 export * from './i18n';
 export * from './ui/CloudRoot';
+export * from './api/client';
+export * from './api/types';
+export * from './sync/engine';

@@ -51,6 +51,18 @@ export type UpdateSyncFields = Partial<
   >
 >;
 
+export type RemoteDocumentSnapshot = {
+  id: string;
+  name: string;
+  contentHash: string;
+  revision: number;
+  updatedAt: string | number;
+  createdAt?: string | number;
+  deletedAt?: string | number | null;
+  lastDevice?: string | null;
+  content?: AppValue;
+};
+
 const KEYS = {
   index: 'documents:index',
   metaPrefix: 'documents:meta:',
@@ -282,6 +294,97 @@ export class LocalDocumentStore {
       const nextMeta: LocalDocumentMeta = { ...meta, ...fields };
       await this.storage.setItem(metaKey(id), nextMeta);
       return nextMeta;
+    });
+  }
+
+  acknowledgeSync(
+    id: string,
+    input: {
+      sentContentHash: string;
+      serverRevision: number;
+      serverContentHash: string;
+      lastDevice?: string | null;
+    }
+  ): Promise<LocalDocumentMeta | null> {
+    return this.run(async () => {
+      const meta = await this.storage.getItem<LocalDocumentMeta>(metaKey(id));
+      if (!meta) {
+        return null;
+      }
+      const unchangedSincePush = meta.contentHash === input.sentContentHash;
+      const nextMeta: LocalDocumentMeta = {
+        ...meta,
+        serverRevision: input.serverRevision,
+        lastSyncedAt: Date.now(),
+        lastDevice: input.lastDevice ?? meta.lastDevice,
+        ...(unchangedSincePush
+          ? { contentHash: input.serverContentHash, dirty: false }
+          : { dirty: true }),
+      };
+      await this.storage.setItem(metaKey(id), nextMeta);
+      return nextMeta;
+    });
+  }
+
+  applyRemoteDocument(remote: RemoteDocumentSnapshot): Promise<LocalDocument | null> {
+    return this.run(async () => {
+      const now = Date.now();
+      const updatedAt = new Date(remote.updatedAt).getTime();
+      const createdAt =
+        remote.createdAt !== undefined ? new Date(remote.createdAt).getTime() : updatedAt;
+      const deletedAt =
+        remote.deletedAt === null || remote.deletedAt === undefined
+          ? null
+          : new Date(remote.deletedAt).getTime();
+      const meta = await this.storage.getItem<LocalDocumentMeta>(metaKey(remote.id));
+
+      if (meta) {
+        const existingContent = await this.storage.getItem<AppValue>(contentKey(remote.id));
+        const content = remote.content ?? existingContent;
+        if (!content) {
+          return null;
+        }
+        if (remote.content !== undefined) {
+          await this.storage.setItem(contentKey(remote.id), remote.content);
+        }
+        const nextMeta: LocalDocumentMeta = {
+          ...meta,
+          name: remote.name,
+          contentHash: remote.contentHash,
+          serverRevision: remote.revision,
+          dirty: false,
+          createdAt: Number.isFinite(createdAt) ? createdAt : meta.createdAt,
+          updatedAt: Number.isFinite(updatedAt) ? updatedAt : meta.updatedAt,
+          deletedAt,
+          lastSyncedAt: now,
+          lastDevice: remote.lastDevice ?? meta.lastDevice,
+        };
+        await this.storage.setItem(metaKey(remote.id), nextMeta);
+        return { ...nextMeta, content };
+      }
+
+      if (!remote.content) {
+        return null;
+      }
+      const newMeta: LocalDocumentMeta = {
+        id: remote.id,
+        name: remote.name,
+        contentHash: remote.contentHash,
+        serverRevision: remote.revision,
+        dirty: false,
+        createdAt: Number.isFinite(createdAt) ? createdAt : now,
+        updatedAt: Number.isFinite(updatedAt) ? updatedAt : now,
+        lastSyncedAt: now,
+        lastDevice: remote.lastDevice ?? null,
+        deletedAt,
+      };
+      await this.storage.setItem(contentKey(remote.id), remote.content);
+      await this.storage.setItem(metaKey(remote.id), newMeta);
+      const index = await this.readIndex();
+      if (!index.includes(remote.id)) {
+        await this.storage.setItem(KEYS.index, [...index, remote.id]);
+      }
+      return { ...newMeta, content: remote.content };
     });
   }
 

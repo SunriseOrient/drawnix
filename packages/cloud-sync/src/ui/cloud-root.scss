@@ -47,8 +47,8 @@
 
 .cloud-toolbar {
   position: fixed;
-  top: 36px;
-  right: 228px;
+  top: 84px;
+  right: 36px;
   z-index: 20;
   display: flex;
   gap: 4px;
@@ -326,4 +326,252 @@
   background: var(--cloud-bg-muted);
   color: var(--cloud-text-secondary);
   font-size: 11px;
+}
+
+.cloud-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 8px;
+}
+
+.cloud-dialog__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cloud-auth {
+  width: min(360px, 100%);
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 16px 16px;
+  }
+
+  &__error {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--cloud-danger-soft);
+    color: var(--cloud-danger);
+    font-size: 13px;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+}
+
+.cloud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__label {
+    font-size: 13px;
+    color: var(--cloud-text-secondary);
+  }
+}
+
+.cloud-input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--cloud-border-strong);
+  border-radius: 6px;
+  background: var(--cloud-bg);
+  color: var(--cloud-text);
+  font-size: 14px;
+  outline: none;
+
+  &:focus {
+    border-color: var(--cloud-primary);
+    box-shadow: 0 0 0 2px var(--cloud-primary-soft);
+  }
+}
+
+.cloud-account {
+  position: relative;
+
+  &__menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 10px;
+    background: var(--cloud-bg);
+    border: 1px solid var(--cloud-border);
+    border-radius: 10px;
+    box-shadow: var(--cloud-shadow);
+    z-index: 30;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 8px;
+    border-bottom: 1px solid var(--cloud-border);
+  }
+
+  &__name {
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__section-title {
+    padding: 10px 4px 6px;
+    font-size: 12px;
+    color: var(--cloud-text-muted);
+  }
+
+  &__sessions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  &__empty {
+    padding: 8px 4px;
+    font-size: 13px;
+    color: var(--cloud-text-muted);
+  }
+}
+
+.cloud-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px;
+
+  &__info {
+    min-width: 0;
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__badge {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--cloud-primary-soft);
+    color: var(--cloud-primary);
+    font-size: 11px;
+  }
+
+  &__meta {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--cloud-text-muted);
+  }
+}
+
+.cloud-sync-status {
+  &--error {
+    color: var(--cloud-danger);
+  }
+
+  &--offline,
+  &--dirty {
+    color: var(--cloud-text-secondary);
+  }
+
+  &--syncing svg {
+    animation: cloud-spin 1s linear infinite;
+  }
+}
+
+@keyframes cloud-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cloud-conflict {
+  width: min(420px, 100%);
+
+  &__description {
+    margin: 0;
+    padding: 0 16px 12px;
+    font-size: 14px;
+    color: var(--cloud-text-secondary);
+    line-height: 1.5;
+  }
+
+  &__file {
+    margin: 0 16px 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--cloud-bg-muted);
+    font-size: 13px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 16px 16px;
+  }
+
+  &__option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 10px 12px;
+    border: 1px solid var(--cloud-border);
+    border-radius: 8px;
+    background: var(--cloud-bg);
+    color: var(--cloud-text);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--cloud-primary);
+      background: var(--cloud-primary-soft);
+    }
+
+    &--danger:hover {
+      border-color: var(--cloud-danger);
+      background: var(--cloud-danger-soft);
+    }
+  }
+
+  &__option-title {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  &__option-hint {
+    font-size: 12px;
+    color: var(--cloud-text-muted);
+  }
 }
