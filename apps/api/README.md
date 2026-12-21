@@ -30,6 +30,18 @@ node scripts/dev-cloud.mjs
 - Backend listens internally on http://localhost:3000
 - Vite proxies `/api` to the backend, so the browser uses one origin/port.
 
+### Quick start without PostgreSQL
+
+If no `DATABASE_URL` is configured (or `USE_MEMORY_DB=true`) and
+`NODE_ENV` is not `production`, the API starts with an in-memory database
+and seeds a development account automatically:
+
+- Username: `admin`
+- Password: `drawnix123`
+
+Override with `DEV_SEED_USER` / `DEV_SEED_PASSWORD`. In-memory data is lost
+when the API process restarts.
+
 To run the API only:
 
 ```bash

@@ -50,12 +50,29 @@ const main = async () => {
   }
   const sessionSecret = secret || 'drawnix-dev-session-secret';
 
-  const pool = new Pool({ connectionString: databaseUrl });
-  const db: Database = {
-    query: (text, params) => pool.query(text, params as any[]) as any,
-  };
+  const useMemoryDb =
+    process.env.USE_MEMORY_DB === 'true' || (!process.env.DATABASE_URL && nodeEnv !== 'production');
+  let db: Database;
+  let closeDatabase: () => Promise<void>;
 
-  await runMigrations(db, path.resolve(cwd, 'migrations'));
+  if (useMemoryDb) {
+    const { createMemoryDatabase, DEV_DEFAULT_USERNAME, DEV_DEFAULT_PASSWORD } =
+      await import('./memory-db.js');
+    db = await createMemoryDatabase();
+    closeDatabase = async () => undefined;
+    console.log(
+      `Using in-memory dev database. Login: ${process.env.DEV_SEED_USER || DEV_DEFAULT_USERNAME} / ${
+        process.env.DEV_SEED_PASSWORD || DEV_DEFAULT_PASSWORD
+      }`
+    );
+  } else {
+    const pool = new Pool({ connectionString: databaseUrl });
+    db = {
+      query: (text, params) => pool.query(text, params as any[]) as any,
+    };
+    await runMigrations(db, path.resolve(cwd, 'migrations'));
+    closeDatabase = () => pool.end();
+  }
 
   const app = await buildApp(
     {
@@ -86,7 +103,7 @@ const main = async () => {
   const shutdown = async () => {
     clearInterval(cleanupTimer);
     await app.close();
-    await pool.end();
+    await closeDatabase();
     process.exit(0);
   };
   process.on('SIGINT', shutdown);
