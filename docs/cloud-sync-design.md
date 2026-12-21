@@ -54,7 +54,7 @@
                               └──────────────┬──────────────┘
                                              │
                               ┌──────────────▼──────────────┐
-                              │ apps/api (Fastify + Drizzle) │
+                              │ apps/api (Fastify + pg)     │
                               └──────────────┬──────────────┘
                                              │
                               ┌──────────────▼──────────────┐
@@ -91,8 +91,9 @@ apps/api/                     后端服务（独立 package.json 与 lockfile）
   src/
     server.ts                 Fastify 启动、路由注册
     config.ts                 加载并校验配置文件（APP_CONFIG_PATH，默认 config/app.config.json）
-    db/schema.ts              Drizzle 表定义
-    db/client.ts
+    db.ts                     pg Pool、Database 接口与 SQL 迁移执行
+    auth.ts / documents.ts    认证与文档服务、路由
+    app.ts / server.ts        Fastify 组装与启动入口
   config/
     app.config.json           配额、保留策略等可配置项（committed 默认值）
     auth/                     登录、刷新、登出、会话校验
@@ -383,6 +384,7 @@ meta:
 
 - 单入口端口：浏览器只访问前端端口（开发期默认 `http://localhost:7200`），前端通过代理把 `/api` 转发到后端内部端口（如 `3000`），Cookie 同源，不存在跨域。
 - 开发启动：`scripts/dev-cloud.mjs` 同时拉起 `apps/api`（tsx watch）与前端 Vite 开发服务，后者使用新增的 `apps/web/vite.cloud.config.ts`（继承上游 `vite.config.ts` 并只追加 `server.proxy['/api']`），不修改上游 `vite.config.ts`。
+- 首次准备：准备本地 PostgreSQL，在 `apps/api` 执行 `npm install`，配置 `.env` 的 `DATABASE_URL` / `SESSION_SECRET`，执行 `npm run migrate` 与 `npm run seed:user -- <用户名> <密码>`，然后在仓库根目录执行 `node scripts/dev-cloud.mjs`，浏览器访问 `http://localhost:7200`。
 - 前端构建产物由后端在生产模式下统一托管（Fastify 静态文件插件），继续只暴露一个端口；开发期不依赖 Nginx。
 - 环境变量：`DATABASE_URL`、`SESSION_SECRET`、`ACCESS_TOKEN_TTL`、`REFRESH_TOKEN_TTL`、`WEB_DIST_DIR`、`APP_CONFIG_PATH` 等，本地放入 `apps/api/.env`（不提交）；配额与保留策略放在 `apps/api/config/app.config.json`（可配置文件，见 5.3）。采用用户名密码登录，不依赖邮件服务。
 - 数据备份：直接备份 PostgreSQL（`pg_dump`）。

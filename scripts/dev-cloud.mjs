@@ -39,11 +39,7 @@ const start = (label, args, cwd) => {
 };
 
 start('api', ['tsx', 'watch', 'src/server.ts'], path.join(root, 'apps/api'));
-start(
-  'web',
-  ['vite', '--config', 'apps/web/vite.cloud.config.ts', '--host', '0.0.0.0'],
-  root
-);
+start('web', ['vite', '--config', 'apps/web/vite.cloud.config.ts', '--host', '0.0.0.0'], root);
 
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));

@@ -160,7 +160,8 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
           await store.createDocument({
             name: translate('files.untitled'),
             content: migratedContent,
-            dirty: true,
+            dirty: (migratedContent.children?.length ?? 0) > 0,
+            placeholder: (migratedContent.children?.length ?? 0) === 0,
           });
           all = await store.listDocuments({ includeDeleted: true });
         }
@@ -174,7 +175,8 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
             const created = await store.createDocument({
               name: translate('files.untitled'),
               content: EMPTY_BOARD_VALUE,
-              dirty: true,
+              dirty: false,
+              placeholder: true,
             });
             activeId = created.id;
             all = await store.listDocuments({ includeDeleted: true });
@@ -349,14 +351,25 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
   );
 
   const handleCreateDocument = useCallback(async () => {
+    const previousId = activeDocumentIdRef.current;
+    const previous = previousId ? await store.getDocument(previousId) : null;
     const doc = await store.createDocument({
       name: makeUntitledName(documents),
       content: EMPTY_BOARD_VALUE,
     });
     setDialogOpen(false);
     await activateDocument(doc.id);
+    if (
+      previous &&
+      previous.placeholder &&
+      previous.serverRevision === 0 &&
+      (previous.content.children?.length ?? 0) === 0
+    ) {
+      await store.removeDocument(previous.id);
+      await refreshDocuments();
+    }
     engine.notifyLocalChange();
-  }, [activateDocument, documents, engine, makeUntitledName, store]);
+  }, [activateDocument, documents, engine, makeUntitledName, refreshDocuments, store]);
 
   const handleRenameDocument = useCallback(
     async (id: string, name: string) => {
@@ -435,8 +448,41 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
       setLoginDialogOpen(false);
       engine.setAuthenticated(true);
       await engine.syncNow();
+
+      // Remove pristine empty placeholders from this device once cloud documents exist.
+      const localDocs = await store.listDocuments();
+      const pristine: string[] = [];
+      for (const meta of localDocs) {
+        if (meta.serverRevision === 0 && !meta.dirty) {
+          const doc = await store.getDocument(meta.id);
+          if (doc && (doc.content.children?.length ?? 0) === 0) {
+            pristine.push(meta.id);
+          }
+        }
+      }
+      // Also drop placeholder boards that were touched only by viewport changes.
+      for (const meta of localDocs) {
+        if (meta.placeholder && meta.serverRevision === 0 && !pristine.includes(meta.id)) {
+          const doc = await store.getDocument(meta.id);
+          if (doc && (doc.content.children?.length ?? 0) === 0) {
+            pristine.push(meta.id);
+          }
+        }
+      }
+      const hasOtherDocuments = localDocs.some((doc) => !pristine.includes(doc.id));
+      if (pristine.length > 0 && hasOtherDocuments) {
+        for (const id of pristine) {
+          await store.removeDocument(id);
+        }
+        const active = await refreshDocuments();
+        if (!active.some((doc) => doc.id === activeDocumentIdRef.current)) {
+          if (active.length > 0) {
+            await activateDocument(active[0].id);
+          }
+        }
+      }
     },
-    [api, engine]
+    [activateDocument, api, engine, refreshDocuments, store]
   );
 
   const handleLogout = useCallback(async () => {

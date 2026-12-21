@@ -335,7 +335,7 @@ export class SyncEngine {
       await this.createConflictCopy(local, remote);
       return true;
     }
-    if (remote.contentHash === local.contentHash) {
+    if (remote.contentHash === local.contentHash && remote.name === local.name) {
       await this.store.applyRemoteDocument(remote);
       return true;
     }

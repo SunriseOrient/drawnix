@@ -77,6 +77,29 @@ describe('LocalDocumentStore', () => {
     expect(await store.listDocuments()).toHaveLength(2);
   });
 
+  it('keeps empty placeholder documents clean until content is added', async () => {
+    const store = new LocalDocumentStore(new MemoryStorage());
+    const created = await store.createDocument({
+      id: 'placeholder',
+      name: 'Untitled',
+      content: { children: [], viewport: { zoom: 1 } } as unknown as AppValue,
+      dirty: false,
+      placeholder: true,
+    });
+    expect(created.dirty).toBe(false);
+
+    const viewportOnly = await store.saveContent('placeholder', {
+      children: [],
+      viewport: { zoom: 2 },
+    } as unknown as AppValue);
+    expect(viewportOnly?.dirty).toBe(false);
+    expect(viewportOnly?.placeholder).toBe(true);
+
+    const withContent = await store.saveContent('placeholder', board('node'));
+    expect(withContent?.dirty).toBe(true);
+    expect(withContent?.placeholder).toBe(false);
+  });
+
   it('persists active document and sync metadata', async () => {
     const storage = new MemoryStorage();
     const store = new LocalDocumentStore(storage);

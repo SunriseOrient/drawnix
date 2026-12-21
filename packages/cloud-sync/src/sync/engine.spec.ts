@@ -287,6 +287,25 @@ describe('SyncEngine', () => {
     expect(await store.getDocument(conflict!.conflictCopyId)).toBeNull();
   });
 
+  it('treats a remote rename as a conflict when a local rename is pending', async () => {
+    const { store, api, engine } = createEngine();
+    await store.createDocument({ id: 'doc-1', name: 'Board', content: board('v1') });
+    await engine.syncNow();
+
+    const conflicts: SyncConflict[] = [];
+    engine.setHandlers({ onConflict: (value) => conflicts.push(value) });
+    api.remoteDocs.set('doc-1', await buildRemote('doc-1', 'Server renamed', board('v1'), 2));
+    await store.renameDocument('doc-1', 'Local renamed');
+
+    await engine.syncNow();
+
+    expect(conflicts).toHaveLength(1);
+    const original = await store.getDocument('doc-1');
+    expect(original?.name).toBe('Server renamed');
+    const copy = await store.getDocument(conflicts[0].conflictCopyId);
+    expect(copy?.name).toContain('conflict-copy');
+  });
+
   it('creates a conflict copy when remote changed and local is dirty during pull', async () => {
     const { store, api, engine } = createEngine();
     await store.createDocument({ id: 'doc-1', name: 'Board', content: board('v1') });

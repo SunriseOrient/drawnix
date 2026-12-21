@@ -18,6 +18,7 @@ export type LocalDocumentMeta = {
   lastSyncedAt: number | null;
   lastDevice: string | null;
   deletedAt: number | null;
+  placeholder?: boolean;
 };
 
 export type LocalDocument = LocalDocumentMeta & {
@@ -42,6 +43,7 @@ export type CreateDocumentInput = {
   lastSyncedAt?: number | null;
   lastDevice?: string | null;
   contentHash?: string;
+  placeholder?: boolean;
 };
 
 export type UpdateSyncFields = Partial<
@@ -152,6 +154,7 @@ export class LocalDocumentStore {
         lastSyncedAt: input.lastSyncedAt ?? null,
         lastDevice: input.lastDevice ?? null,
         deletedAt: input.deletedAt ?? null,
+        placeholder: input.placeholder ?? false,
       };
       await this.storage.setItem(contentKey(id), content);
       await this.storage.setItem(metaKey(id), meta);
@@ -169,6 +172,10 @@ export class LocalDocumentStore {
       if (!meta) {
         return null;
       }
+      const hasElements = (content.children?.length ?? 0) > 0;
+      if (meta.placeholder && !hasElements) {
+        return { ...meta, content };
+      }
       const contentHash = await hashBoardValue(content);
       if (contentHash === meta.contentHash) {
         return { ...meta, content };
@@ -178,6 +185,7 @@ export class LocalDocumentStore {
         contentHash,
         updatedAt: Date.now(),
         dirty: true,
+        ...(meta.placeholder && hasElements ? { placeholder: false } : {}),
       };
       await this.storage.setItem(contentKey(id), content);
       await this.storage.setItem(metaKey(id), nextMeta);
@@ -194,6 +202,7 @@ export class LocalDocumentStore {
       const nextMeta: LocalDocumentMeta = {
         ...meta,
         name,
+        placeholder: false,
         updatedAt: Date.now(),
         dirty: true,
       };
@@ -224,6 +233,7 @@ export class LocalDocumentStore {
         lastSyncedAt: null,
         lastDevice: null,
         deletedAt: null,
+        placeholder: false,
       };
       await this.storage.setItem(contentKey(newId), content);
       await this.storage.setItem(metaKey(newId), newMeta);
@@ -358,6 +368,7 @@ export class LocalDocumentStore {
           deletedAt,
           lastSyncedAt: now,
           lastDevice: remote.lastDevice ?? meta.lastDevice,
+          placeholder: false,
         };
         await this.storage.setItem(metaKey(remote.id), nextMeta);
         return { ...nextMeta, content };
@@ -377,6 +388,7 @@ export class LocalDocumentStore {
         lastSyncedAt: now,
         lastDevice: remote.lastDevice ?? null,
         deletedAt,
+        placeholder: false,
       };
       await this.storage.setItem(contentKey(remote.id), remote.content);
       await this.storage.setItem(metaKey(remote.id), newMeta);
