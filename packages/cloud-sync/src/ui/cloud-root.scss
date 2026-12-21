@@ -613,17 +613,16 @@
     height: 34px;
     max-width: 190px;
     padding: 0 10px;
-    border: 1px solid var(--cloud-border);
+    border: none;
     border-radius: 8px;
-    background: var(--cloud-bg);
+    background: transparent;
     color: var(--cloud-text);
     font-size: 13px;
     cursor: pointer;
 
     &:hover,
     &[aria-expanded='true'] {
-      border-color: var(--cloud-primary);
-      background: var(--cloud-bg-hover);
+      background: var(--cloud-bg-muted);
     }
 
     svg {
@@ -648,7 +647,7 @@
     width: 190px;
     padding: 6px;
     background: var(--cloud-bg);
-    border: 1px solid var(--cloud-border);
+    border: none;
     border-radius: 10px;
     box-shadow: var(--cloud-shadow-float);
   }
