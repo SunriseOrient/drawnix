@@ -158,25 +158,23 @@ const pruneDocumentRevisions = async (
   db: Database,
   documentId: string,
   config: AppConfig
-): Promise<void> => {
+): Promise<number> => {
   const cutoff = new Date(
     Date.now() - config.limits.revisionRetentionDays * 24 * 60 * 60 * 1000
   ).toISOString();
-  await db.query('DELETE FROM document_revisions WHERE document_id = $1 AND created_at < $2', [
-    documentId,
-    cutoff,
-  ]);
-  await db.query(
-    `DELETE FROM document_revisions
-     WHERE document_id = $1
-       AND id NOT IN (
-         SELECT id FROM document_revisions
-         WHERE document_id = $1
-         ORDER BY revision DESC
-         LIMIT $2
-       )`,
-    [documentId, config.limits.revisionMaxCount]
+  const byAge = await db.query(
+    'DELETE FROM document_revisions WHERE document_id = $1 AND created_at < $2 RETURNING id',
+    [documentId, cutoff]
   );
+  const remaining = await db.query<{ id: string | number }>(
+    'SELECT id FROM document_revisions WHERE document_id = $1 ORDER BY revision DESC',
+    [documentId]
+  );
+  const excess = remaining.rows.slice(config.limits.revisionMaxCount);
+  for (const row of excess) {
+    await db.query('DELETE FROM document_revisions WHERE id = $1', [row.id]);
+  }
+  return (byAge.rowCount ?? byAge.rows.length) + excess.length;
 };
 
 export const runCleanup = async (
@@ -191,31 +189,15 @@ export const runCleanup = async (
     [trashCutoff]
   );
 
-  const revisionCutoff = new Date(
-    Date.now() - config.limits.revisionRetentionDays * 24 * 60 * 60 * 1000
-  ).toISOString();
-  const deletedByAge = await db.query(
-    'DELETE FROM document_revisions WHERE created_at < $1 RETURNING id',
-    [revisionCutoff]
-  );
-  const deletedByCount = await db.query(
-    `DELETE FROM document_revisions
-     WHERE id IN (
-       SELECT id FROM (
-         SELECT id, ROW_NUMBER() OVER (PARTITION BY document_id ORDER BY revision DESC) AS rn
-         FROM document_revisions
-       ) ranked
-       WHERE rn > $1
-     )
-     RETURNING id`,
-    [config.limits.revisionMaxCount]
-  );
+  const documents = await db.query<{ id: string }>('SELECT id FROM documents');
+  let deletedRevisions = 0;
+  for (const document of documents.rows) {
+    deletedRevisions += await pruneDocumentRevisions(db, document.id, config);
+  }
 
   return {
     deletedDocuments: deletedDocuments.rowCount ?? deletedDocuments.rows.length,
-    deletedRevisions:
-      (deletedByAge.rowCount ?? deletedByAge.rows.length) +
-      (deletedByCount.rowCount ?? deletedByCount.rows.length),
+    deletedRevisions,
   };
 };
 

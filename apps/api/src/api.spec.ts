@@ -6,6 +6,7 @@ import { buildApp } from './app.js';
 import { loadConfig, validateConfig } from './config.js';
 import { runMigrations, type Database } from './db.js';
 import { hashPassword } from './password.js';
+import { runCleanup } from './documents.js';
 
 const validContent = (label = 'node') => ({
   type: 'drawnix',
@@ -224,6 +225,7 @@ describe('api', () => {
     });
     expect(deleted.statusCode).toBe(200);
     expect(deleted.json().deletedAt).toBeTruthy();
+    expect(deleted.json().revision).toBe(2);
 
     const restored = await app.inject({
       method: 'POST',
@@ -232,6 +234,67 @@ describe('api', () => {
     });
     expect(restored.statusCode).toBe(200);
     expect(restored.json().deletedAt).toBeNull();
+    expect(restored.json().revision).toBe(3);
+  });
+
+  it('enforces document count quota from config', async () => {
+    const token = (await login('alice', 'password-123')).json().accessToken as string;
+    const limitedApp = await buildApp({
+      db,
+      config: {
+        ...config,
+        limits: { ...config.limits, userMaxDocuments: 1 },
+      },
+      secret: 'test-secret',
+      cookieSecure: false,
+    });
+    try {
+      const first = await limitedApp.inject({
+        method: 'POST',
+        url: '/api/documents',
+        headers: authHeader(token),
+        payload: { id: randomUUID(), name: 'One', content: validContent() },
+      });
+      expect(first.statusCode).toBe(201);
+      const second = await limitedApp.inject({
+        method: 'POST',
+        url: '/api/documents',
+        headers: authHeader(token),
+        payload: { id: randomUUID(), name: 'Two', content: validContent() },
+      });
+      expect(second.statusCode).toBe(403);
+      expect(second.json().code).toBe('QUOTA_EXCEEDED');
+    } finally {
+      await limitedApp.close();
+    }
+  });
+
+  it('cleans up expired trashed documents and revisions', async () => {
+    const token = (await login('alice', 'password-123')).json().accessToken as string;
+    const headers = authHeader(token);
+    const documentId = randomUUID();
+    await app.inject({
+      method: 'POST',
+      url: '/api/documents',
+      headers,
+      payload: { id: documentId, name: 'Old trash', content: validContent() },
+    });
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/documents/${documentId}`,
+      headers,
+    });
+    const oldDate = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
+    await db.query('UPDATE documents SET deleted_at = $1 WHERE id = $2', [oldDate, documentId]);
+
+    const result = await runCleanup(db, config);
+    expect(result.deletedDocuments).toBeGreaterThanOrEqual(1);
+    const fetched = await app.inject({
+      method: 'GET',
+      url: `/api/documents/${documentId}`,
+      headers,
+    });
+    expect(fetched.statusCode).toBe(404);
   });
 
   it('rejects invalid content and enforces doc size limit', async () => {
