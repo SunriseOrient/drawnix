@@ -51,6 +51,13 @@ export const BackIcon = createIcon(
   </svg>
 );
 
+export const SearchIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <circle cx="7.2" cy="7.2" r="4.2" />
+    <path d="m10.4 10.4 3 3" strokeLinecap="round" />
+  </svg>
+);
+
 export const UserIcon = createIcon(
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
     <circle cx="8" cy="5.2" r="2.6" />

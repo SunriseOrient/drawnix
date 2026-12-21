@@ -22,6 +22,10 @@ type CloudTranslations = {
   'files.saved': string;
   'files.open': string;
   'files.conflictSuffix': string;
+  'files.searchPlaceholder': string;
+  'files.noResults': string;
+  'login.subtitle': string;
+  'editor.loading': string;
   'auth.login': string;
   'auth.loginTitle': string;
   'auth.username': string;
@@ -77,6 +81,10 @@ const zh: CloudTranslations = {
   'files.saved': '已保存',
   'files.open': '打开',
   'files.conflictSuffix': '冲突',
+  'files.searchPlaceholder': '搜索文件',
+  'files.noResults': '没有找到匹配的文件',
+  'login.subtitle': '使用管理员分配的账号登录',
+  'editor.loading': '正在加载画布…',
   'auth.login': '登录',
   'auth.loginTitle': '登录账号',
   'auth.username': '用户名',
@@ -132,6 +140,10 @@ const en: CloudTranslations = {
   'files.saved': 'Saved',
   'files.open': 'Open',
   'files.conflictSuffix': 'conflict',
+  'files.searchPlaceholder': 'Search files',
+  'files.noResults': 'No matching files',
+  'login.subtitle': 'Sign in with the account provided by your administrator',
+  'editor.loading': 'Loading canvas…',
   'auth.login': 'Sign in',
   'auth.loginTitle': 'Sign in',
   'auth.username': 'Username',

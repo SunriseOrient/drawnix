@@ -18,12 +18,11 @@ import {
   normalizeCloudLanguage,
 } from '../i18n';
 import { SyncEngine, type SyncConflict, type SyncStatus } from '../sync/engine';
-import { AccountMenu } from './AccountMenu';
-import { AuthDialog } from './AuthDialog';
 import { ConflictDialog } from './ConflictDialog';
-import { FileListDialog } from './FileListDialog';
+import { FilesPage } from './FilesPage';
+import { LoginPage } from './LoginPage';
 import { SyncStatus as SyncStatusIndicator } from './SyncStatus';
-import { FilesIcon } from './icons';
+import { BackIcon } from './icons';
 import './cloud-root.scss';
 
 const LEGACY_CONTENT_KEY = 'main_board_content';
@@ -34,8 +33,10 @@ export type CloudRootProps = {
   App: AppComponent;
 };
 
+type CloudRoute = { page: 'login' } | { page: 'files' } | { page: 'editor'; docId: string };
+
 type InitResult = {
-  activeId: string;
+  activeId: string | null;
   documents: LocalDocumentMeta[];
   trashedDocuments: LocalDocumentMeta[];
   toolState: Partial<DrawnixToolState> | null;
@@ -57,6 +58,39 @@ const buildConflictName = (name: string, t: CloudTranslator): string => {
   return name ? `${name} (${suffix} ${stamp})` : `${suffix} ${stamp}`;
 };
 
+const parseRoute = (): CloudRoute => {
+  if (typeof window === 'undefined') {
+    return { page: 'login' };
+  }
+  const pathname = window.location.pathname;
+  if (pathname.startsWith('/editor/')) {
+    const raw = pathname.slice('/editor/'.length).split('/')[0];
+    try {
+      const docId = decodeURIComponent(raw);
+      if (docId) {
+        return { page: 'editor', docId };
+      }
+    } catch {
+      // fall through to files
+    }
+    return { page: 'files' };
+  }
+  if (pathname === '/files') {
+    return { page: 'files' };
+  }
+  return { page: 'login' };
+};
+
+const routeToPath = (route: CloudRoute): string => {
+  if (route.page === 'login') {
+    return '/login';
+  }
+  if (route.page === 'files') {
+    return '/files';
+  }
+  return `/editor/${encodeURIComponent(route.docId)}`;
+};
+
 export const CloudRoot = ({ App }: CloudRootProps) => {
   const store = useMemo(() => new LocalDocumentStore(createCloudStorage()), []);
   const api = useMemo(() => new CloudApi(), []);
@@ -65,23 +99,43 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
   const preferenceRef = useRef<BoardPreference | null>(null);
   const initPromiseRef = useRef<Promise<InitResult> | null>(null);
   const activeDocumentIdRef = useRef<string | null>(null);
+  const routeRef = useRef<CloudRoute>({ page: 'login' });
   const translatorRef = useRef<CloudTranslator | null>(null);
 
   const [ready, setReady] = useState(false);
+  const [route, setRoute] = useState<CloudRoute>(() => parseRoute());
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<RemoteUser | null>(null);
   const [documents, setDocuments] = useState<LocalDocumentMeta[]>([]);
   const [trashedDocuments, setTrashedDocuments] = useState<LocalDocumentMeta[]>([]);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [language, setLanguage] = useState<CloudLanguage>(() => detectCloudLanguage());
   const [error, setError] = useState<string | null>(null);
-  const [authUser, setAuthUser] = useState<RemoteUser | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('unauthenticated');
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const t = useMemo(() => createCloudTranslator(language), [language]);
   translatorRef.current = t;
   activeDocumentIdRef.current = activeDocumentId;
+  routeRef.current = route;
+
+  const navigate = useCallback((next: CloudRoute, replace = false) => {
+    const path = routeToPath(next);
+    if (typeof window !== 'undefined' && window.location.pathname !== path) {
+      if (replace) {
+        window.history.replaceState(null, '', path);
+      } else {
+        window.history.pushState(null, '', path);
+      }
+    }
+    setRoute(next);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setRoute(parseRoute());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const engine = useMemo(() => {
     return new SyncEngine({
@@ -107,18 +161,6 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     setTrashedDocuments(sortDocuments(all.filter((doc) => doc.deletedAt !== null)));
     return active;
   }, [store]);
-
-  const createDefaultDocument = useCallback(
-    async (name: string, content?: AppValue) => {
-      const doc = await store.createDocument({
-        name,
-        content: content ?? EMPTY_BOARD_VALUE,
-      });
-      await store.setActiveDocument(doc.id);
-      return doc;
-    },
-    [store]
-  );
 
   const makeUntitledName = useCallback(
     (existing: LocalDocumentMeta[]) => {
@@ -152,38 +194,22 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         const translate = createCloudTranslator(initialLanguage);
 
         let all = await store.listDocuments({ includeDeleted: true });
-        if (all.length === 0) {
-          const migratedContent =
-            legacyContent && Array.isArray(legacyContent.children)
-              ? legacyContent
-              : EMPTY_BOARD_VALUE;
+        if (all.length === 0 && legacyContent && Array.isArray(legacyContent.children)) {
           await store.createDocument({
             name: translate('files.untitled'),
-            content: migratedContent,
-            dirty: (migratedContent.children?.length ?? 0) > 0,
-            placeholder: (migratedContent.children?.length ?? 0) === 0,
+            content: legacyContent,
+            dirty: true,
           });
           all = await store.listDocuments({ includeDeleted: true });
         }
 
-        let activeDocuments = all.filter((doc) => doc.deletedAt === null);
+        const activeDocuments = all.filter((doc) => doc.deletedAt === null);
         const appMeta = await store.getAppMeta();
-        let activeId = activeDocuments.find((doc) => doc.id === appMeta.activeDocumentId)?.id;
-
-        if (!activeId) {
-          if (activeDocuments.length === 0) {
-            const created = await store.createDocument({
-              name: translate('files.untitled'),
-              content: EMPTY_BOARD_VALUE,
-              dirty: false,
-              placeholder: true,
-            });
-            activeId = created.id;
-            all = await store.listDocuments({ includeDeleted: true });
-            activeDocuments = all.filter((doc) => doc.deletedAt === null);
-          } else {
-            activeId = activeDocuments[0].id;
-          }
+        const activeId =
+          activeDocuments.find((doc) => doc.id === appMeta.activeDocumentId)?.id ??
+          activeDocuments[0]?.id ??
+          null;
+        if (activeId !== appMeta.activeDocumentId) {
           await store.setActiveDocument(activeId);
         }
 
@@ -240,20 +266,19 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
       onDocumentsChanged: () => {
         void (async () => {
           const active = await refreshDocuments();
-          const current = activeDocumentIdRef.current;
-          if (!current || !active.some((doc) => doc.id === current)) {
-            if (active.length > 0) {
-              await activateDocument(active[0].id);
-            } else {
-              const created = await createDefaultDocument(makeUntitledName([]));
-              await refreshDocuments();
-              setActiveDocumentId(created.id);
+          const currentRoute = routeRef.current;
+          if (currentRoute.page === 'editor') {
+            const stillExists = active.some((doc) => doc.id === currentRoute.docId);
+            if (!stillExists) {
+              await store.setActiveDocument(null);
+              setActiveDocumentId(null);
+              navigate({ page: 'files' }, true);
             }
           }
         })();
       },
       onDocumentReload: (documentId) => {
-        if (documentId === activeDocumentIdRef.current) {
+        if (routeRef.current.page === 'editor' && documentId === activeDocumentIdRef.current) {
           setReloadToken((value) => value + 1);
         }
       },
@@ -261,7 +286,7 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         setConflicts((current) => [...current, conflict]);
       },
     });
-  }, [activateDocument, createDefaultDocument, engine, makeUntitledName, refreshDocuments]);
+  }, [engine, navigate, refreshDocuments, store]);
 
   useEffect(() => {
     engine.start();
@@ -279,26 +304,76 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
         engine.setAuthenticated(false);
       }
     });
-    api
-      .initializeAuth()
-      .then((user) => {
+    (async () => {
+      try {
+        const user = await api.initializeAuth();
         if (!mounted) {
           return;
         }
         setAuthUser(user);
         engine.setAuthenticated(Boolean(user));
-      })
-      .catch(() => {
+      } catch {
         if (mounted) {
           setAuthUser(null);
           engine.setAuthenticated(false);
         }
-      });
+      } finally {
+        if (mounted) {
+          setAuthReady(true);
+        }
+      }
+    })();
     return () => {
       mounted = false;
       unsubscribe();
     };
   }, [api, engine, ready]);
+
+  useEffect(() => {
+    if (!ready || !authReady) {
+      return;
+    }
+    if (!authUser) {
+      if (route.page !== 'login' || window.location.pathname !== '/login') {
+        navigate({ page: 'login' }, true);
+      }
+      return;
+    }
+    if (route.page === 'login') {
+      navigate({ page: 'files' }, true);
+      return;
+    }
+    if (route.page === 'files') {
+      void refreshDocuments();
+      return;
+    }
+    let cancelled = false;
+    const ensureActiveDocument = async () => {
+      const doc = await store.getDocument(route.docId);
+      if (cancelled) {
+        return;
+      }
+      if (!doc || doc.deletedAt) {
+        navigate({ page: 'files' }, true);
+        return;
+      }
+      if (activeDocumentIdRef.current !== route.docId) {
+        await store.setActiveDocument(route.docId);
+        if (cancelled) {
+          return;
+        }
+        await refreshDocuments();
+        if (cancelled) {
+          return;
+        }
+        setActiveDocumentId(route.docId);
+      }
+    };
+    void ensureActiveDocument();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUser, navigate, ready, refreshDocuments, route, store]);
 
   const persistence = useMemo<AppPersistence>(() => {
     return {
@@ -337,39 +412,46 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     };
   }, [activeDocumentId, engine, getLegacyStorage, store]);
 
-  const openFilesDialog = useCallback(() => {
-    setDialogOpen(true);
-    void refreshDocuments();
-  }, [refreshDocuments]);
+  const handleLogin = useCallback(
+    async (username: string, password: string) => {
+      await api.login(username, password);
+      engine.setAuthenticated(true);
+      void engine.syncNow();
+      navigate({ page: 'files' });
+    },
+    [api, engine, navigate]
+  );
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await api.logout();
+    } finally {
+      engine.setAuthenticated(false);
+      setConflicts([]);
+      navigate({ page: 'login' }, true);
+    }
+  }, [api, engine, navigate]);
 
   const handleOpenDocument = useCallback(
     async (id: string) => {
-      setDialogOpen(false);
       await activateDocument(id);
+      navigate({ page: 'editor', docId: id });
     },
-    [activateDocument]
+    [activateDocument, navigate]
   );
 
   const handleCreateDocument = useCallback(async () => {
-    const previousId = activeDocumentIdRef.current;
-    const previous = previousId ? await store.getDocument(previousId) : null;
     const doc = await store.createDocument({
       name: makeUntitledName(documents),
       content: EMPTY_BOARD_VALUE,
+      dirty: true,
     });
-    setDialogOpen(false);
-    await activateDocument(doc.id);
-    if (
-      previous &&
-      previous.placeholder &&
-      previous.serverRevision === 0 &&
-      (previous.content.children?.length ?? 0) === 0
-    ) {
-      await store.removeDocument(previous.id);
-      await refreshDocuments();
-    }
+    await store.setActiveDocument(doc.id);
+    await refreshDocuments();
+    setActiveDocumentId(doc.id);
     engine.notifyLocalChange();
-  }, [activateDocument, documents, engine, makeUntitledName, refreshDocuments, store]);
+    navigate({ page: 'editor', docId: doc.id });
+  }, [documents, engine, makeUntitledName, navigate, refreshDocuments, store]);
 
   const handleRenameDocument = useCallback(
     async (id: string, name: string) => {
@@ -396,27 +478,14 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
   const handleDeleteDocument = useCallback(
     async (id: string) => {
       await store.softDeleteDocument(id);
-      const active = await refreshDocuments();
-      if (id === activeDocumentId) {
-        if (active.length > 0) {
-          await activateDocument(active[0].id);
-        } else {
-          const created = await createDefaultDocument(makeUntitledName([]));
-          await refreshDocuments();
-          setActiveDocumentId(created.id);
-        }
+      if (activeDocumentIdRef.current === id) {
+        await store.setActiveDocument(null);
+        setActiveDocumentId(null);
       }
+      await refreshDocuments();
       engine.notifyLocalChange();
     },
-    [
-      activateDocument,
-      activeDocumentId,
-      createDefaultDocument,
-      engine,
-      makeUntitledName,
-      refreshDocuments,
-      store,
-    ]
+    [engine, refreshDocuments, store]
   );
 
   const handleRestoreDocument = useCallback(
@@ -442,53 +511,9 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     [api, authUser, refreshDocuments, store]
   );
 
-  const handleLogin = useCallback(
-    async (username: string, password: string) => {
-      await api.login(username, password);
-      setLoginDialogOpen(false);
-      engine.setAuthenticated(true);
-      await engine.syncNow();
-
-      // Remove pristine empty placeholders from this device once cloud documents exist.
-      const localDocs = await store.listDocuments();
-      const pristine: string[] = [];
-      for (const meta of localDocs) {
-        if (meta.serverRevision === 0 && !meta.dirty) {
-          const doc = await store.getDocument(meta.id);
-          if (doc && (doc.content.children?.length ?? 0) === 0) {
-            pristine.push(meta.id);
-          }
-        }
-      }
-      // Also drop placeholder boards that were touched only by viewport changes.
-      for (const meta of localDocs) {
-        if (meta.placeholder && meta.serverRevision === 0 && !pristine.includes(meta.id)) {
-          const doc = await store.getDocument(meta.id);
-          if (doc && (doc.content.children?.length ?? 0) === 0) {
-            pristine.push(meta.id);
-          }
-        }
-      }
-      const hasOtherDocuments = localDocs.some((doc) => !pristine.includes(doc.id));
-      if (pristine.length > 0 && hasOtherDocuments) {
-        for (const id of pristine) {
-          await store.removeDocument(id);
-        }
-        const active = await refreshDocuments();
-        if (!active.some((doc) => doc.id === activeDocumentIdRef.current)) {
-          if (active.length > 0) {
-            await activateDocument(active[0].id);
-          }
-        }
-      }
-    },
-    [activateDocument, api, engine, refreshDocuments, store]
-  );
-
-  const handleLogout = useCallback(async () => {
-    await api.logout();
-    engine.setAuthenticated(false);
-  }, [api, engine]);
+  const handleBackToFiles = useCallback(() => {
+    navigate({ page: 'files' });
+  }, [navigate]);
 
   const handleResolveConflict = useCallback(
     async (choice: 'cloud' | 'local' | 'both') => {
@@ -504,71 +529,103 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
 
   if (error) {
     return (
-      <div className="cloud-root cloud-root--error" role="alert">
-        {error}
+      <div className="cloud-page cloud-loading-page" role="alert">
+        <span className="cloud-loading-page__error">{error}</span>
       </div>
     );
   }
 
-  if (!ready || !activeDocumentId) {
-    return null;
+  if (!ready || !authReady) {
+    return (
+      <div className="cloud-page cloud-loading-page">
+        <img className="cloud-loading-page__logo" src="/logo/logo_drawnix_h.svg" alt="Drawnix" />
+        <div className="cloud-spinner" aria-hidden="true" />
+        <span className="cloud-loading-page__text">{t('editor.loading')}</span>
+      </div>
+    );
   }
 
-  return (
-    <div className="cloud-root">
-      <App key={`${activeDocumentId}:${reloadToken}`} persistence={persistence} />
-      <div className="cloud-toolbar">
-        <button
-          type="button"
-          className="cloud-toolbar__button"
-          onClick={openFilesDialog}
-          title={t('files.title')}
-          aria-label={t('files.title')}
-          data-testid="cloud-files-button"
-        >
-          <FilesIcon />
-          <span>{t('files.title')}</span>
-        </button>
-        <SyncStatusIndicator
-          status={syncStatus}
+  if (!authUser || route.page === 'login') {
+    return <LoginPage t={t} onSubmit={handleLogin} />;
+  }
+
+  if (route.page === 'files') {
+    return (
+      <>
+        <FilesPage
+          user={authUser}
+          language={language}
           t={t}
+          documents={documents}
+          trashedDocuments={trashedDocuments}
+          syncStatus={syncStatus}
+          onOpenDocument={(id) => {
+            void handleOpenDocument(id);
+          }}
+          onCreateDocument={() => {
+            void handleCreateDocument();
+          }}
+          onRenameDocument={(id, name) => {
+            void handleRenameDocument(id, name);
+          }}
+          onDuplicateDocument={(id) => {
+            void handleDuplicateDocument(id);
+          }}
+          onDeleteDocument={(id) => {
+            void handleDeleteDocument(id);
+          }}
+          onRestoreDocument={(id) => {
+            void handleRestoreDocument(id);
+          }}
+          onDeleteForever={(id) => {
+            void handleDeleteForever(id);
+          }}
+          onLogout={handleLogout}
           onSyncNow={() => {
             void engine.syncNow();
           }}
         />
-        <AccountMenu
-          user={authUser}
-          language={language}
-          t={t}
-          onLoginClick={() => setLoginDialogOpen(true)}
-          onLogout={handleLogout}
-          loadSessions={() => api.listSessions()}
-          revokeSession={(id) => api.revokeSession(id)}
-        />
+        <ConflictDialog conflict={conflicts[0] ?? null} t={t} onResolve={handleResolveConflict} />
+      </>
+    );
+  }
+
+  if (activeDocumentId !== route.docId) {
+    return (
+      <div className="cloud-page cloud-loading-page">
+        <img className="cloud-loading-page__logo" src="/logo/logo_drawnix_h.svg" alt="Drawnix" />
+        <div className="cloud-spinner" aria-hidden="true" />
+        <span className="cloud-loading-page__text">{t('editor.loading')}</span>
       </div>
-      <FileListDialog
-        open={dialogOpen}
-        language={language}
-        t={t}
-        documents={documents}
-        trashedDocuments={trashedDocuments}
-        activeDocumentId={activeDocumentId}
-        onClose={() => setDialogOpen(false)}
-        onOpenDocument={handleOpenDocument}
-        onCreateDocument={handleCreateDocument}
-        onRenameDocument={handleRenameDocument}
-        onDuplicateDocument={handleDuplicateDocument}
-        onDeleteDocument={handleDeleteDocument}
-        onRestoreDocument={handleRestoreDocument}
-        onDeleteForever={handleDeleteForever}
-      />
-      <AuthDialog
-        open={loginDialogOpen}
-        t={t}
-        onClose={() => setLoginDialogOpen(false)}
-        onSubmit={handleLogin}
-      />
+    );
+  }
+
+  return (
+    <>
+      <div className="cloud-page cloud-editor-page">
+        <App key={`${activeDocumentId}:${reloadToken}`} persistence={persistence} />
+        <div className="cloud-editor-tools">
+          <button
+            type="button"
+            className="cloud-button-ghost cloud-editor-tools__back"
+            onClick={handleBackToFiles}
+            title={t('files.back')}
+            aria-label={t('files.back')}
+            data-testid="cloud-back-to-files"
+          >
+            <BackIcon />
+            <span>{t('files.back')}</span>
+          </button>
+          <SyncStatusIndicator
+            status={syncStatus}
+            t={t}
+            onSyncNow={() => {
+              void engine.syncNow();
+            }}
+          />
+        </div>
+      </div>
       <ConflictDialog conflict={conflicts[0] ?? null} t={t} onResolve={handleResolveConflict} />
-    </div>
+    </>
   );
 };

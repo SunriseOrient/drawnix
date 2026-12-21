@@ -2,16 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiRequestError } from '../api/client';
 import type { CloudTranslator } from '../i18n';
-import { CloseIcon } from './icons';
 
-export type AuthDialogProps = {
-  open: boolean;
+export type LoginPageProps = {
   t: CloudTranslator;
-  onClose: () => void;
   onSubmit: (username: string, password: string) => Promise<void>;
 };
 
-export const AuthDialog = ({ open, t, onClose, onSubmit }: AuthDialogProps) => {
+export const LoginPage = ({ t, onSubmit }: LoginPageProps) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -19,31 +16,8 @@ export const AuthDialog = ({ open, t, onClose, onSubmit }: AuthDialogProps) => {
   const usernameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setError(null);
-      setPassword('');
-      setSubmitting(false);
-      const timer = setTimeout(() => usernameRef.current?.focus(), 0);
-      return () => clearTimeout(timer);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, submitting]);
-
-  if (!open) {
-    return null;
-  }
+    usernameRef.current?.focus();
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -74,27 +48,12 @@ export const AuthDialog = ({ open, t, onClose, onSubmit }: AuthDialogProps) => {
   };
 
   return (
-    <div className="cloud-dialog-overlay" onMouseDown={onClose}>
-      <div
-        className="cloud-dialog cloud-auth"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('auth.loginTitle')}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="cloud-dialog__header">
-          <h2 className="cloud-dialog__title">{t('auth.loginTitle')}</h2>
-          <button
-            type="button"
-            className="cloud-icon-button"
-            onClick={onClose}
-            aria-label={t('auth.close')}
-            title={t('auth.close')}
-          >
-            <CloseIcon />
-          </button>
-        </div>
-        <form className="cloud-auth__form" onSubmit={handleSubmit}>
+    <div className="cloud-page cloud-login-page">
+      <div className="cloud-login-card">
+        <img className="cloud-login-card__logo" src="/logo/logo_drawnix_h.svg" alt="Drawnix" />
+        <h1 className="cloud-login-card__title">{t('auth.loginTitle')}</h1>
+        <p className="cloud-login-card__subtitle">{t('login.subtitle')}</p>
+        <form className="cloud-login-card__form" onSubmit={handleSubmit}>
           <label className="cloud-field">
             <span className="cloud-field__label">{t('auth.username')}</span>
             <input
@@ -121,28 +80,18 @@ export const AuthDialog = ({ open, t, onClose, onSubmit }: AuthDialogProps) => {
             />
           </label>
           {error ? (
-            <div className="cloud-auth__error" role="alert">
+            <div className="cloud-login-card__error" role="alert">
               {error}
             </div>
           ) : null}
-          <div className="cloud-auth__actions">
-            <button
-              type="button"
-              className="cloud-text-button"
-              onClick={onClose}
-              disabled={submitting}
-            >
-              {t('files.cancel')}
-            </button>
-            <button
-              type="submit"
-              className="cloud-primary-button"
-              disabled={submitting || !username.trim() || !password}
-              data-testid="cloud-login-submit"
-            >
-              {submitting ? t('auth.submitting') : t('auth.submit')}
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="cloud-button-primary cloud-login-card__submit"
+            disabled={submitting || !username.trim() || !password}
+            data-testid="cloud-login-submit"
+          >
+            {submitting ? t('auth.submitting') : t('auth.submit')}
+          </button>
         </form>
       </div>
     </div>
