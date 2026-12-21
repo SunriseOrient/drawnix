@@ -515,6 +515,14 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     navigate({ page: 'files' });
   }, [navigate]);
 
+  const loadDocumentContent = useCallback(
+    async (id: string): Promise<AppValue | null> => {
+      const doc = await store.getDocument(id);
+      return doc?.content ?? null;
+    },
+    [store]
+  );
+
   const handleResolveConflict = useCallback(
     async (choice: 'cloud' | 'local' | 'both') => {
       const current = conflicts[0];
@@ -584,6 +592,7 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
           onSyncNow={() => {
             void engine.syncNow();
           }}
+          loadDocumentContent={loadDocumentContent}
         />
         <ConflictDialog conflict={conflicts[0] ?? null} t={t} onResolve={handleResolveConflict} />
       </>

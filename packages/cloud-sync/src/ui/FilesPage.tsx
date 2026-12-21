@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
 import type { RemoteUser } from '../api/types';
 import type { CloudLanguage, CloudTranslator } from '../i18n';
+import type { AppValue } from '../ports';
 import type { LocalDocumentMeta } from '../store';
 import type { SyncStatus as SyncStatusValue } from '../sync/engine';
+import { DocumentThumbnail } from './DocumentThumbnail';
 import { SyncStatus } from './SyncStatus';
 import {
   BackIcon,
@@ -35,6 +37,46 @@ export type FilesPageProps = {
   onDeleteForever: (id: string) => void;
   onLogout: () => Promise<void>;
   onSyncNow: () => void;
+  loadDocumentContent: (id: string) => Promise<AppValue | null>;
+};
+
+const FileThumbnail = ({
+  docId,
+  updatedAt,
+  loadDocumentContent,
+}: {
+  docId: string;
+  updatedAt: number;
+  loadDocumentContent: (id: string) => Promise<AppValue | null>;
+}) => {
+  const [value, setValue] = useState<AppValue | null | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    setValue(undefined);
+    loadDocumentContent(docId)
+      .then((content) => {
+        if (!cancelled) {
+          setValue(content);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setValue(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [docId, updatedAt, loadDocumentContent]);
+
+  if (value === undefined) {
+    return <div className="cloud-thumb cloud-thumb--loading" aria-hidden="true" />;
+  }
+  if (!value) {
+    return <div className="cloud-thumb cloud-thumb--empty" aria-hidden="true" />;
+  }
+  return <DocumentThumbnail value={value} />;
 };
 
 const formatUpdatedAt = (timestamp: number, language: CloudLanguage) => {
@@ -69,6 +111,7 @@ export const FilesPage = ({
   onDeleteForever,
   onLogout,
   onSyncNow,
+  loadDocumentContent,
 }: FilesPageProps) => {
   const [tab, setTab] = useState<'files' | 'trash'>('files');
   const [search, setSearch] = useState('');
@@ -294,7 +337,11 @@ export const FilesPage = ({
                       title={t('files.open')}
                       aria-label={`${t('files.open')} ${doc.name}`}
                     >
-                      <FilesIcon />
+                      <FileThumbnail
+                        docId={doc.id}
+                        updatedAt={doc.updatedAt}
+                        loadDocumentContent={loadDocumentContent}
+                      />
                     </button>
                     <div className="cloud-file-card__body">
                       {isEditing ? (
