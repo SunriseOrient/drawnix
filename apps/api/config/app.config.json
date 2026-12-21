@@ -1,0 +1,24 @@
+{
+  "server": {
+    "port": 3000,
+    "host": "0.0.0.0"
+  },
+  "auth": {
+    "accessTokenTtlSeconds": 900,
+    "refreshTokenTtlSeconds": 2592000,
+    "loginMaxAttempts": 10,
+    "loginWindowSeconds": 300
+  },
+  "limits": {
+    "documentMaxBytes": 10485760,
+    "userMaxDocuments": 100,
+    "userMaxTotalBytes": 524288000,
+    "revisionMaxCount": 20,
+    "revisionRetentionDays": 30,
+    "revisionMinIntervalMinutes": 5,
+    "trashRetentionDays": 30
+  },
+  "cleanup": {
+    "intervalMinutes": 60
+  }
+}
