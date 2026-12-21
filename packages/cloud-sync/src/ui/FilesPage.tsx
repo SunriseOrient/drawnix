@@ -238,12 +238,13 @@ export const FilesPage = ({
                 </div>
                 <button
                   type="button"
-                  className="cloud-button-primary"
+                  className="cloud-button-primary cloud-button-icon-only"
                   onClick={onCreateDocument}
+                  title={t('files.new')}
+                  aria-label={t('files.new')}
                   data-testid="cloud-new-document"
                 >
                   <PlusIcon />
-                  <span>{t('files.new')}</span>
                 </button>
               </>
             ) : (
@@ -269,9 +270,14 @@ export const FilesPage = ({
                 {search.trim() ? t('files.noResults') : t('files.empty')}
               </p>
               {!search.trim() ? (
-                <button type="button" className="cloud-button-primary" onClick={onCreateDocument}>
+                <button
+                  type="button"
+                  className="cloud-button-primary cloud-button-icon-only"
+                  onClick={onCreateDocument}
+                  title={t('files.new')}
+                  aria-label={t('files.new')}
+                >
                   <PlusIcon />
-                  <span>{t('files.new')}</span>
                 </button>
               ) : null}
             </div>

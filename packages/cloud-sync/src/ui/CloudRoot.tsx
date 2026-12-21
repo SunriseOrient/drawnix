@@ -604,18 +604,18 @@ export const CloudRoot = ({ App }: CloudRootProps) => {
     <>
       <div className="cloud-page cloud-editor-page">
         <App key={`${activeDocumentId}:${reloadToken}`} persistence={persistence} />
-        <div className="cloud-editor-tools">
-          <button
-            type="button"
-            className="cloud-button-ghost cloud-editor-tools__back"
-            onClick={handleBackToFiles}
-            title={t('files.back')}
-            aria-label={t('files.back')}
-            data-testid="cloud-back-to-files"
-          >
-            <BackIcon />
-            <span>{t('files.back')}</span>
-          </button>
+        <button
+          type="button"
+          className="cloud-editor-back"
+          onClick={handleBackToFiles}
+          title={t('files.back')}
+          aria-label={t('files.back')}
+          data-testid="cloud-back-to-files"
+        >
+          <BackIcon />
+          <span>{t('files.back')}</span>
+        </button>
+        <div className="cloud-editor-sync" data-testid="cloud-editor-sync">
           <SyncStatusIndicator
             status={syncStatus}
             t={t}
