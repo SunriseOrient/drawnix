@@ -1,0 +1,329 @@
+.cloud-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  --cloud-bg: #ffffff;
+  --cloud-bg-muted: hsl(220, 25%, 96%);
+  --cloud-bg-hover: hsl(220, 100%, 97%);
+  --cloud-border: #eeeeee;
+  --cloud-border-strong: #d6d6d6;
+  --cloud-text: #333333;
+  --cloud-text-secondary: #7a7a7a;
+  --cloud-text-muted: #999999;
+  --cloud-primary: #6698ff;
+  --cloud-primary-soft: rgba(102, 152, 255, 0.12);
+  --cloud-danger: #e5484d;
+  --cloud-danger-soft: rgba(229, 72, 77, 0.1);
+  --cloud-shadow: 0 0 16px rgba(0, 0, 0, 0.08),
+    0 8px 32px rgba(0, 0, 0, 0.12);
+  --cloud-radius: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC',
+    'Noto Sans', 'Noto Sans CJK SC', 'Microsoft Yahei', 'Hiragino Sans GB', Arial,
+    sans-serif;
+  color: var(--cloud-text);
+
+  &:has(.drawnix.theme--dark) {
+    --cloud-bg: #232329;
+    --cloud-bg-muted: #2b2b33;
+    --cloud-bg-hover: #34343f;
+    --cloud-border: #3a3a45;
+    --cloud-border-strong: #4a4a58;
+    --cloud-text: #e8e8ee;
+    --cloud-text-secondary: #b8b8c4;
+    --cloud-text-muted: #8b8b98;
+    --cloud-primary-soft: rgba(102, 152, 255, 0.2);
+    --cloud-danger-soft: rgba(229, 72, 77, 0.2);
+    --cloud-shadow: 0 0 16px rgba(0, 0, 0, 0.4),
+      0 8px 32px rgba(0, 0, 0, 0.5);
+  }
+
+  &--error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cloud-danger);
+  }
+}
+
+.cloud-toolbar {
+  position: fixed;
+  top: 36px;
+  right: 228px;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--cloud-bg);
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-radius);
+  box-shadow: var(--cloud-shadow);
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--cloud-text);
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    &:hover {
+      background: var(--cloud-primary-soft);
+      color: var(--cloud-primary);
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .cloud-toolbar {
+    top: 20px;
+    right: 16px;
+
+    &__button {
+      span {
+        display: none;
+      }
+    }
+  }
+}
+
+.cloud-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(18, 18, 18, 0.24);
+}
+
+.cloud-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: min(640px, calc(100vh - 32px));
+  background: var(--cloud-bg);
+  border: 1px solid var(--cloud-border);
+  border-radius: 12px;
+  box-shadow: var(--cloud-shadow);
+  overflow: hidden;
+}
+
+.cloud-files {
+  width: min(560px, 100%);
+  min-height: 320px;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 16px 8px;
+  }
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  &__tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 16px 12px;
+    border-bottom: 1px solid var(--cloud-border);
+  }
+
+  &__list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  &__empty {
+    padding: 48px 16px;
+    text-align: center;
+    color: var(--cloud-text-muted);
+    font-size: 14px;
+  }
+}
+
+.cloud-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border-radius: 8px;
+
+  &:hover {
+    background: var(--cloud-bg-hover);
+  }
+
+  &--active {
+    background: var(--cloud-primary-soft);
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  &__name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  &__meta {
+    font-size: 12px;
+    color: var(--cloud-text-muted);
+  }
+
+  &__input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--cloud-primary);
+    border-radius: 6px;
+    background: var(--cloud-bg);
+    color: var(--cloud-text);
+    font-size: 14px;
+    outline: none;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  &__confirm {
+    margin-right: 4px;
+    font-size: 13px;
+    color: var(--cloud-text-secondary);
+    white-space: nowrap;
+  }
+}
+
+.cloud-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cloud-text-secondary);
+  cursor: pointer;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    background: var(--cloud-primary-soft);
+    color: var(--cloud-primary);
+  }
+
+  &--danger:hover {
+    background: var(--cloud-danger-soft);
+    color: var(--cloud-danger);
+  }
+}
+
+.cloud-primary-button,
+.cloud-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.cloud-primary-button {
+  background: var(--cloud-primary);
+  color: #ffffff;
+
+  &:hover {
+    filter: brightness(0.95);
+  }
+}
+
+.cloud-text-button {
+  background: transparent;
+  color: var(--cloud-text-secondary);
+
+  &:hover {
+    background: var(--cloud-bg-muted);
+    color: var(--cloud-text);
+  }
+
+  &--danger {
+    color: var(--cloud-danger);
+
+    &:hover {
+      background: var(--cloud-danger-soft);
+      color: var(--cloud-danger);
+    }
+  }
+}
+
+.cloud-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cloud-bg-muted);
+  color: var(--cloud-text-secondary);
+  font-size: 11px;
+}

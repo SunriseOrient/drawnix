@@ -1,21 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Drawnix, DrawnixToolState } from '@drawnix/drawnix';
-import { PlaitElement, PlaitTheme, Viewport } from '@plait/core';
+import { AppPersistence, AppValue, BoardPreference } from '@drawnix/cloud-sync';
 import localforage from 'localforage';
 
-type AppValue = {
-  children: PlaitElement[];
-  viewport?: Viewport;
-  theme?: PlaitTheme;
-};
-
-type Language = 'zh' | 'en' | 'ru' | 'ar' | 'vi';
-
-type MainBoardPreference = {
-  language: Language;
-  copyTransparent: boolean;
-  exportTransparent: boolean;
-};
+type MainBoardPreference = BoardPreference;
 
 const MAIN_BOARD_CONTENT_KEY = 'main_board_content';
 const MAIN_BOARD_TOOL_STATE_KEY = 'main_board_tool_state';
@@ -27,7 +15,35 @@ localforage.config({
   driver: [localforage.INDEXEDDB, localforage.LOCALSTORAGE],
 });
 
-export function App() {
+const defaultPersistence: AppPersistence = {
+  async load() {
+    const [storedData, storedToolState, storedPreference] = await Promise.all([
+      localforage.getItem(MAIN_BOARD_CONTENT_KEY),
+      localforage.getItem(MAIN_BOARD_TOOL_STATE_KEY),
+      localforage.getItem(MAIN_BOARD_PREFERENCE_KEY),
+    ]);
+    return {
+      content: (storedData as AppValue | null) ?? null,
+      toolState: (storedToolState as Partial<DrawnixToolState> | null) ?? null,
+      preference: (storedPreference as MainBoardPreference | null) ?? null,
+    };
+  },
+  saveContent(value) {
+    localforage.setItem(MAIN_BOARD_CONTENT_KEY, value);
+  },
+  saveToolState(toolState) {
+    localforage.setItem(MAIN_BOARD_TOOL_STATE_KEY, toolState);
+  },
+  savePreference(preference) {
+    localforage.setItem(MAIN_BOARD_PREFERENCE_KEY, preference);
+  },
+};
+
+export type AppProps = {
+  persistence?: AppPersistence;
+};
+
+export function App({ persistence = defaultPersistence }: AppProps = {}) {
   const [value, setValue] = useState<AppValue>({ children: [] });
   const [initialToolState, setInitialToolState] = useState<Partial<DrawnixToolState>>();
   const [preference, setPreference] = useState<MainBoardPreference>({
@@ -42,18 +58,18 @@ export function App() {
   const updatePreference = (partialPreference: Partial<MainBoardPreference>) => {
     setPreference((currentPreference) => {
       const nextPreference = { ...currentPreference, ...partialPreference };
-      localforage.setItem(MAIN_BOARD_PREFERENCE_KEY, nextPreference);
+      persistence.savePreference(nextPreference);
       return nextPreference;
     });
   };
 
   useEffect(() => {
     const loadData = async () => {
-      const [storedData, storedToolState, storedPreference] = await Promise.all([
-        localforage.getItem(MAIN_BOARD_CONTENT_KEY),
-        localforage.getItem(MAIN_BOARD_TOOL_STATE_KEY),
-        localforage.getItem(MAIN_BOARD_PREFERENCE_KEY),
-      ]);
+      const {
+        content: storedData,
+        toolState: storedToolState,
+        preference: storedPreference,
+      } = await persistence.load();
       if (storedData) {
         const appValue = storedData as AppValue;
         setValue(appValue);
@@ -72,7 +88,7 @@ export function App() {
       setLoaded(true);
     };
     loadData();
-  }, []);
+  }, [persistence]);
   if (!loaded) {
     return null;
   }
@@ -95,14 +111,14 @@ export function App() {
       }}
       onChange={(value) => {
         const newValue = value as AppValue;
-        localforage.setItem(MAIN_BOARD_CONTENT_KEY, newValue);
+        persistence.saveContent(newValue);
         setValue(newValue);
         if (newValue.children && newValue.children.length > 0) {
           setTutorial(false);
         }
       }}
       onToolStateChange={(toolState) => {
-        localforage.setItem(MAIN_BOARD_TOOL_STATE_KEY, toolState);
+        persistence.saveToolState(toolState);
       }}
       tutorial={tutorial}
       afterInit={(_board) => {
