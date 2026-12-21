@@ -6,10 +6,12 @@ import type { SyncStatus as SyncStatusValue } from '../sync/engine';
 import { SyncStatus } from './SyncStatus';
 import {
   BackIcon,
+  ChevronDownIcon,
   CloseIcon,
   DuplicateIcon,
   EditIcon,
   FilesIcon,
+  LogoutIcon,
   PlusIcon,
   RestoreIcon,
   SearchIcon,
@@ -75,7 +77,31 @@ export const FilesPage = ({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (editingId) {
@@ -111,6 +137,7 @@ export const FilesPage = ({
   };
 
   const handleLogout = async () => {
+    setMenuOpen(false);
     setLoggingOut(true);
     try {
       await onLogout();
@@ -133,19 +160,40 @@ export const FilesPage = ({
         <img className="cloud-files-page__logo" src="/logo/logo_drawnix_h.svg" alt="Drawnix" />
         <div className="cloud-files-page__header-actions">
           <SyncStatus status={syncStatus} t={t} onSyncNow={onSyncNow} />
-          <span className="cloud-files-page__user" title={user.username}>
-            <UserIcon />
-            <span>{user.username}</span>
-          </span>
-          <button
-            type="button"
-            className="cloud-button-ghost"
-            onClick={() => void handleLogout()}
-            disabled={loggingOut}
-            data-testid="cloud-logout-button"
-          >
-            {t('auth.logout')}
-          </button>
+          <div className="cloud-user-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="cloud-user-menu__trigger"
+              onClick={() => setMenuOpen((value) => !value)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title={user.username}
+              data-testid="cloud-account-button"
+            >
+              <UserIcon />
+              <span>{user.username}</span>
+              <ChevronDownIcon />
+            </button>
+            {menuOpen ? (
+              <div className="cloud-user-menu__dropdown" role="menu">
+                <div className="cloud-user-menu__username">
+                  <span className="cloud-user-menu__label">{t('auth.account')}</span>
+                  <span className="cloud-user-menu__value">{user.username}</span>
+                </div>
+                <button
+                  type="button"
+                  className="cloud-user-menu__item cloud-user-menu__item--danger"
+                  role="menuitem"
+                  onClick={() => void handleLogout()}
+                  disabled={loggingOut}
+                  data-testid="cloud-logout-button"
+                >
+                  <LogoutIcon />
+                  <span>{t('auth.logout')}</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 

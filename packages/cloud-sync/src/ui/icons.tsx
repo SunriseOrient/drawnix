@@ -74,6 +74,19 @@ export const SyncIcon = createIcon(
   </svg>
 );
 
+export const ChevronDownIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <path d="m4 6.2 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const LogoutIcon = createIcon(
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <path d="M6.2 2.8H3.8c-.66 0-1.2.54-1.2 1.2v8c0 .66.54 1.2 1.2 1.2h2.4" strokeLinecap="round" />
+    <path d="M10.2 11 13.4 8l-3.2-3M13 8H6.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 export const CloudIcon = createIcon(
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
     <path
